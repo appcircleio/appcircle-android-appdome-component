@@ -1,6 +1,31 @@
 #!/bin/bash
-set -e
 
+# require_env <name>: fail with context if a required variable is missing or empty.
+require_env() {
+	local name="$1"
+	if [[ -z "${!name:-}" ]]; then
+		echo "ERROR: Required environment variable '$name' is missing or empty." >&2
+		exit 1
+	fi
+}
+
+download_file() {
+	file_location="$1"
+	if [[ -z "$file_location" ]]; then
+		echo "ERROR: download_file: file location is empty." >&2
+		return 1
+	fi
+	uri=$(echo "$file_location" | awk -F "?" '{print $1}')
+	echo "$file_location"
+	downloaded_file=$(basename "$uri")
+	if ! curl -L "$file_location" --output "$downloaded_file"; then
+		echo "ERROR: download_file: failed to download '$file_location'." >&2
+		return 1
+	fi
+	echo "$downloaded_file"
+}
+
+main() {
 APPDOME_APP_PATH="$AC_APPDOME_APP_PATH"
 APPDOME_API_KEY="$AC_APPDOME_API_KEY"
 APPDOME_FUSION_SET_ID="$AC_APPDOME_FUSION_SET_ID"
@@ -10,13 +35,23 @@ APPDOME_GP_SIGNING="$AC_APPDOME_GP_SIGNING"
 APPDOME_BUILD_LOGS="$AC_APPDOME_BUILD_LOGS"
 ANDROID_KEYSTORE_PATH="$AC_ANDROID_KEYSTORE_PATH"
 
-download_file() {
-	file_location="$1"
-	uri=$(echo "$file_location" | awk -F "?" '{print $1}')
-	echo "$file_location"
-	downloaded_file=$(basename "$uri")
-	curl -L "$file_location" --output "$downloaded_file" && echo "$downloaded_file"
-}
+# AC_APPDOME_TEAM_ID is optional; AC_APPDOME_GP_SIGNING and AC_APPDOME_BUILD_LOGS
+# treat missing/empty as "false", as before.
+require_env AC_APPDOME_APP_PATH
+require_env AC_APPDOME_API_KEY
+require_env AC_APPDOME_FUSION_SET_ID
+require_env AC_APPDOME_SIGN_METHOD
+require_env AC_REPOSITORY_DIR
+
+if [[ -z "$ANDROID_KEYSTORE_PATH" ]]; then
+ 	echo 'ANDROID_KEYSTORE_PATH must be provided. Please select a keystore from Configuration for Signing. Exiting.' >&2
+ 	exit 1
+fi
+
+if [[ "$APPDOME_GP_SIGNING" == "true" && -z "$AC_GOOGLE_SIGN_FINGERPRINT" ]]; then
+	echo "AC_GOOGLE_SIGN_FINGERPRINT must be provided as a Secret for Google Play signing. Exiting." >&2
+	exit 1
+fi
 
 if [[ "$APPDOME_APP_PATH" == *"http"* ]];
 then
@@ -32,10 +67,6 @@ if [[ -n "$APPDOME_TEAM_ID" ]]; then
 	tm="--team_id ${APPDOME_TEAM_ID}"
 fi
 
-if [[ -z "$ANDROID_KEYSTORE_PATH" ]]; then
- 	echo 'ANDROID_KEYSTORE_PATH must be provided. Please select a keystore from Configuration for Signing. Exiting.'
- 	exit 1
-fi
 cp "$ANDROID_KEYSTORE_PATH" "$ANDROID_KEYSTORE_PATH.keystore"
 
 git clone https://github.com/Appdome/appdome-api-bash.git > /dev/null
@@ -49,10 +80,6 @@ fi
 gp=""
 if [[ "$APPDOME_GP_SIGNING" == "true" ]]; then
 	gp="--google_play_signing"
-	if [[ -z "$AC_GOOGLE_SIGN_FINGERPRINT" ]]; then
-		echo "AC_GOOGLE_SIGN_FINGERPRINT must be provided as a Secret for Google Play signing. Exiting."
-		exit 1
-	fi
 	cf="--signing_fingerprint ${AC_GOOGLE_SIGN_FINGERPRINT}"
 fi
 
@@ -124,3 +151,10 @@ fi
 cp "$secured_app_output" "$AC_OUTPUT_DIR"
 cp "$certificate_output" "$AC_OUTPUT_DIR"
 echo "AC_APPDOME_CERTIFICATE_PATH=$certificate_output" >> "$AC_ENV_FILE_PATH"
+}
+
+# Run only when executed directly; sourcing (e.g. from tests) just loads the functions.
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+	set -e
+	main "$@"
+fi
