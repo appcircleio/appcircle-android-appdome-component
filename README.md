@@ -20,3 +20,14 @@ Integration that allows activating security and app protection features, buildin
 - `AC_APPDOME_SECURED_AAB_PATH`: Local path of the secured .aab file. Available when 'Signing Method' set to 'On-Appdome' or 'Private-Signing'.
 - `AC_APPDOME_PRIVATE_SIGN_SCRIPT_PATH`: Local path of the .sh sign script file. Available when 'Signing Method' set to 'Auto-Dev-Signing
 - `AC_APPDOME_CERTIFICATE_PATH`: Local path of the Certified Secure Certificate .pdf file
+
+## Running tests
+
+Unit tests use [bats-core](https://github.com/bats-core/bats-core) and live in `test/test_main.bats`.
+
+```bash
+brew install bats-core   # or: npm install -g bats
+bats test/
+```
+
+`main.sh` can be sourced without running, so the tests load its functions directly. `curl`, `git` and `appdome_api.sh` are stubbed, so no network access or Appdome account is needed, and tests only write to a temporary directory.
